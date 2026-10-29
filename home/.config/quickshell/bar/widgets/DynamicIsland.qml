@@ -217,6 +217,12 @@ Rectangle {
     // another design they open the drawer from the bottom edge instead.
     readonly property bool launcherInDrawer: SettingsService.launcherDesign !== "island"
 
+    // The stats panel is one of two designs (`statsDesign`); everything that
+    // opens it, by key, button or IPC, asks for "stats".
+    function resolve(panel: string): string {
+        return panel === "stats" && SettingsService.statsDesign === "dashboard" ? "dashboard" : panel
+    }
+
     function open(panel: string): void {
         // A card in the island asking for its piece's detail.
         if (panel === "media" || panel === "weather") {
@@ -233,7 +239,7 @@ Rectangle {
             DrawerService.openLauncher(DrawerService.designMode, "")
             return
         }
-        islandState.open(panel)
+        islandState.open(root.resolve(panel))
     }
 
     function close(): void {
@@ -250,7 +256,7 @@ Rectangle {
             }
             return
         }
-        if (islandState.openPanel === panel)
+        if (islandState.openPanel === root.resolve(panel))
             root.close()
         else
             root.open(panel)

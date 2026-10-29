@@ -90,6 +90,7 @@ Singleton {
     readonly property alias weatherPlace: config.weatherPlace
     readonly property alias weatherIcons: config.weatherIcons
     readonly property alias wallpaperFavourites: config.wallpaperFavourites
+    readonly property alias statsDesign: config.statsDesign
     readonly property alias githubUser: config.githubUser
     readonly property alias markets: config.markets
     readonly property alias petStyle: config.petStyle
@@ -1054,6 +1055,11 @@ Singleton {
         property string weatherIcons: "glyph"
         // The wallpapers kept on the picker's favourites page, by path.
         property var wallpaperFavourites: []
+
+        // Which panel the stats shortcut and the stats button open: `classic`
+        // is the processor, memory and network cards; `dashboard` adds the
+        // calendar, weather and a monitor with the machine's details.
+        property string statsDesign: "classic"
 
         // GitHub user for the contributions widget; empty draws nothing.
         property string githubUser: ""
