@@ -230,6 +230,23 @@ SettingsSection {
         }
 
         SettingRow {
+            label: Tr.t("Icons")
+            reading: SettingsService.workspaceIcons === "single" ? Tr.t("One per workspace, its last window")
+                : SettingsService.workspaceIcons === "none" ? Tr.t("Numbers only")
+                : Tr.t("The apps of the workspace you are on")
+
+            SegmentedControl {
+                options: [
+                    { id: "group", label: Tr.t("All apps") },
+                    { id: "single", label: Tr.t("One") },
+                    { id: "none", label: Tr.t("None") }
+                ]
+                current: SettingsService.workspaceIcons
+                onSelected: id => SettingsService.set("workspaceIcons", id)
+            }
+        }
+
+        SettingRow {
             label: Tr.t("Numbers while Super is held")
             reading: SettingsService.workspaceNumbersOnSuper
                 ? Tr.t("Holding Super shows each workspace's number")
@@ -240,6 +257,8 @@ SettingsSection {
                 onToggled: checked => SettingsService.set("workspaceNumbersOnSuper", checked)
             }
         }
+
+        IconRules {}
 
         SettingSlider {
             label: Tr.t("Workspaces shown")
