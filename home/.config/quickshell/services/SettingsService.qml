@@ -85,6 +85,7 @@ Singleton {
     readonly property alias osk: config.osk
     readonly property alias islandSpectrum: config.islandSpectrum
     readonly property alias weatherUnits: config.weatherUnits
+    readonly property alias systemLogo: config.systemLogo
     readonly property alias dockRunning: config.dockRunning
     readonly property alias dockEverywhere: config.dockEverywhere
     readonly property alias dockAutohide: config.dockAutohide
@@ -1069,6 +1070,10 @@ Singleton {
 
         // "m" (°C, km/h) or "u" (°F, mph). Read again on the next reading.
         property string weatherUnits: "m"
+
+        // Path of an image for the dashboard's machine card; empty is the
+        // distribution's logo.
+        property string systemLogo: ""
 
         // Also show running applications that aren't pinned.
         property bool dockRunning: true
