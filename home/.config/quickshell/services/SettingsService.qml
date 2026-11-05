@@ -86,6 +86,7 @@ Singleton {
     readonly property alias islandSpectrum: config.islandSpectrum
     readonly property alias weatherUnits: config.weatherUnits
     readonly property alias systemLogo: config.systemLogo
+    readonly property alias dashboardHealth: config.dashboardHealth
     readonly property alias dockRunning: config.dockRunning
     readonly property alias dockEverywhere: config.dockEverywhere
     readonly property alias dockAutohide: config.dockAutohide
@@ -1074,6 +1075,10 @@ Singleton {
         // Path of an image for the dashboard's machine card; empty is the
         // distribution's logo.
         property string systemLogo: ""
+
+        // A Health card on the dashboard's System tab: failed units and this
+        // boot's journal errors.
+        property bool dashboardHealth: false
 
         // Also show running applications that aren't pinned.
         property bool dockRunning: true
