@@ -53,9 +53,28 @@ PanelWindow {
     // top layer; the bar goes back down once it is answered. So does a
     // volume or brightness readout on a covered screen, held up until the
     // island has slid away again.
-    WlrLayershell.layer: island.state.openPanel === "auth" && island.expanded
+    readonly property int wantedLayer: island.state.openPanel === "auth" && island.expanded
         || root.covered && (root.readout || root.readoutLeaving)
         ? WlrLayer.Overlay : WlrLayer.Top
+
+    // Hyprland moves a surface to another layer once and then ignores the
+    // request (0.57), so nothing would ever rise over a full-screen window.
+    // Unmapped and mapped again, the surface goes where it is asked; the
+    // surface is empty at that moment, since the island is not yet out.
+    property int shownLayer: root.wantedLayer
+    WlrLayershell.layer: root.shownLayer
+
+    onWantedLayerChanged: {
+        root.visible = false
+        root.shownLayer = root.wantedLayer
+        remap.restart()
+    }
+
+    Timer {
+        id: remap
+        interval: 30
+        onTriggered: root.visible = true
+    }
 
     // A readout, and the island sliding away after one; a notification or a
     // panel on a covered screen stays under the window.
