@@ -38,7 +38,7 @@ FocusScope {
     // Every tab is as tall as its cards, except System, whose update list
     // fills what it is given and so keeps the panel's usual height.
     readonly property int wanted: root.tab === 2 ? 614
-        : Math.min(880, 2 * Theme.panelPadding + 34 + Theme.cardGap
+        : Math.min(880, 2 * Theme.panelPadding + Theme.segmentHeight + Theme.cardGap
             + Math.max(220, content.item ? content.item.implicitHeight : 400))
     onWantedChanged: root.heightWanted(root.wanted)
 
@@ -48,10 +48,15 @@ FocusScope {
     }
     Component.onDestruction: WeatherService.release()
 
-    Keys.onLeftPressed: strip.step(-1)
-    Keys.onRightPressed: strip.step(1)
-    Keys.onTabPressed: strip.step(1)
-    Keys.onBacktabPressed: strip.step(-1)
+    // The tab `by` places from the current one, wrapping around.
+    function stepTab(by: int): void {
+        root.tab = (root.tab + by + root.tabs.length) % root.tabs.length
+    }
+
+    Keys.onLeftPressed: root.stepTab(-1)
+    Keys.onRightPressed: root.stepTab(1)
+    Keys.onTabPressed: root.stepTab(1)
+    Keys.onBacktabPressed: root.stepTab(-1)
 
     // "09:00", and "09:00⁺" past midnight, so 21, 0, 3 does not read as a
     // broken sort.
@@ -70,12 +75,12 @@ FocusScope {
         anchors.fill: parent
         spacing: Theme.cardGap
 
-        PanelTabs {
-            id: strip
-
-            tabs: root.tabs
-            current: root.tab
-            onPicked: index => root.tab = index
+        SegmentedControl {
+            Layout.fillWidth: true
+            options: root.tabs.map((label, index) => ({ id: String(index), label: label }))
+            current: String(root.tab)
+            stretch: true
+            onSelected: id => root.tab = Number(id)
         }
 
         Loader {
@@ -783,6 +788,7 @@ FocusScope {
 
                             WeatherIcon {
                                 name: WeatherService.icon
+                                glyph: WeatherService.glyph
                                 size: 64
                             }
 
@@ -917,6 +923,7 @@ FocusScope {
 
                             WeatherIcon {
                                 name: modelData.icon ?? ""
+                                glyph: modelData.glyph
                                 size: 40
                             }
 
@@ -965,6 +972,7 @@ FocusScope {
                             WeatherIcon {
                                 Layout.alignment: Qt.AlignHCenter
                                 name: modelData.icon
+                                glyph: modelData.glyph
                                 size: 28
                             }
 

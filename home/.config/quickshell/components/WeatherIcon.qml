@@ -11,10 +11,14 @@ import QtQuick
 
 import "../theme"
 
-// `glyph` is the Nerd Font symbol `WeatherService` gives for the sky.
+// The sky for the dashboard: the Nerd Font `glyph` `WeatherService` gives, or,
+// where Settings → Modules → Weather → Icons says colour, Breeze's picture by
+// the `name` `WeatherService.icon` gives ("few-clouds", "showers-night"...),
+// drawn over it by `WeatherArt`.
 Text {
     id: root
 
+    property string name: ""
     property string glyph: ""
     property int size: 24
 
@@ -25,5 +29,12 @@ Text {
     text: root.glyph !== "" ? root.glyph : "󰅤"
     font.family: Theme.fontMono
     font.pixelSize: Math.round(root.size * 0.85)
-    color: Theme.accent
+    color: art.shown ? "transparent" : Theme.accent
+
+    WeatherArt {
+        id: art
+
+        name: root.name
+        grow: 1.2
+    }
 }
