@@ -283,6 +283,15 @@ QtObject {
     // window closes.
     property bool watchClients: false
 
+    // The same for the pills strip's app icons, kept apart because the dock
+    // binds `watchClients` and a second binding would undo its own.
+    property bool watchIcons: false
+    readonly property bool clientsWanted: root.watchClients || root.watchIcons
+    onWatchIconsChanged: {
+        if (root.watchIcons)
+            root.loadClients()
+    }
+
     // Address (`0x…`) of the window with keyboard focus, or "". Not
     // `focusHistoryID == 0`, which stays on the last window after focus moves
     // to an empty workspace. Updated from `activewindowv2`, which sends the
@@ -333,7 +342,7 @@ QtObject {
         interval: 30
         onTriggered: {
             root.refresh()
-            if (root.watchClients || root.clients.length > 0)
+            if (root.clientsWanted || root.clients.length > 0)
                 root.loadClients()
         }
     }
@@ -561,7 +570,7 @@ QtObject {
                 break
             case "activewindowv2":
                 root.focusedAddress = event.data === "" ? "" : `0x${event.data}`
-                if (root.watchClients)
+                if (root.clientsWanted)
                     root.clientsSoon.restart()
                 break
             }
