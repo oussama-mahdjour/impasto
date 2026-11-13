@@ -33,6 +33,11 @@ FocusScope {
     ]
 
     property int category: 0
+
+    // The category `by` places from the current one, wrapping around.
+    function stepCategory(by: int): void {
+        root.category = (root.category + by + root.categories.length) % root.categories.length
+    }
     property string term: ""
     readonly property int columns: 7
 
@@ -99,8 +104,8 @@ FocusScope {
                     Keys.onRightPressed: grid.moveCurrentIndexRight()
                     Keys.onUpPressed: grid.moveCurrentIndexUp()
                     Keys.onDownPressed: grid.moveCurrentIndexDown()
-                    Keys.onTabPressed: tabs.step(1)
-                    Keys.onBacktabPressed: tabs.step(-1)
+                    Keys.onTabPressed: root.stepCategory(1)
+                    Keys.onBacktabPressed: root.stepCategory(-1)
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -112,14 +117,11 @@ FocusScope {
                 }
             }
 
-            PanelTabs {
-                id: tabs
-
-                even: false
-                tabs: root.categories
-                current: root.category
-                onPicked: index => {
-                    root.category = index
+            SegmentedControl {
+                options: root.categories
+                current: root.categories[root.category].id
+                onSelected: id => {
+                    root.category = root.categories.findIndex(entry => entry.id === id)
                     field.forceActiveFocus()
                 }
             }
