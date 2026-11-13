@@ -345,7 +345,7 @@ SettingsSection {
             model: [
                 { key: "osdAudio", label: Tr.t("Sound"), note: Tr.t("Microphone muted, output or input switched") },
                 { key: "osdRadios", label: Tr.t("Radios"), note: Tr.t("Wi-Fi, Bluetooth and airplane mode") },
-                { key: "osdLocks", label: Tr.t("Lock keys"), note: Tr.t("Caps Lock and Num Lock") },
+                { key: "osdLocks", label: Tr.t("Lock keys"), note: Tr.t("Num Lock; Caps Lock is always said") },
                 { key: "osdSession", label: Tr.t("Session"), note: Tr.t("Keep awake, do not disturb, night light") }
             ]
 

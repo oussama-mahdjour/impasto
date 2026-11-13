@@ -263,7 +263,8 @@ Singleton {
     //
     // Nothing pushes these: the compositor sends no event for a lock key. The
     // keyboard's LEDs are the state, so they are read in place (no process)
-    // twice a second, and only while the group is on.
+    // twice a second, and only while the group is on. Only Num Lock is read
+    // here: Caps Lock is announced by `shell.qml`'s own handler.
     //
     // shortcut: the first keyboard found at startup stands for all, since the
     // kernel keeps their LEDs in step; one plugged in later is not looked for
@@ -271,11 +272,11 @@ Singleton {
     property string ledDirectory: ""
 
     readonly property Process ledProbe: Process {
-        command: ["sh", "-c", "ls -d /sys/class/leds/*::capslock 2>/dev/null | head -1"]
+        command: ["sh", "-c", "ls -d /sys/class/leds/*::numlock 2>/dev/null | head -1"]
         running: true
         stdout: StdioCollector {
-            // "/sys/class/leds/input3::capslock" becomes "/sys/class/leds/input3::".
-            onStreamFinished: root.ledDirectory = text.trim().replace(/capslock$/, "")
+            // "/sys/class/leds/input3::numlock" becomes "/sys/class/leds/input3::".
+            onStreamFinished: root.ledDirectory = text.trim().replace(/numlock$/, "")
         }
     }
 
@@ -303,7 +304,6 @@ Singleton {
         }
     }
 
-    readonly property LockKey capsLock: LockKey { led: "capslock"; icon: "󰪛"; name: Tr.t("Caps Lock") }
     readonly property LockKey numLock: LockKey { led: "numlock"; icon: "󰎠"; name: Tr.t("Num Lock") }
 
     readonly property Timer lockTimer: Timer {
@@ -314,11 +314,9 @@ Singleton {
         onRunningChanged: {
             if (running)
                 return
-            root.capsLock.known = false
             root.numLock.known = false
         }
         onTriggered: {
-            root.capsLock.reload()
             root.numLock.reload()
         }
     }
