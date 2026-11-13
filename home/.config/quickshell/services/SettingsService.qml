@@ -74,6 +74,7 @@ Singleton {
     readonly property alias notificationRules: config.notificationRules
     readonly property alias themeTargets: config.themeTargets
     readonly property alias calendarLinks: config.calendarLinks
+    readonly property alias osk: config.osk
     readonly property alias dockRunning: config.dockRunning
     readonly property alias dockEverywhere: config.dockEverywhere
     readonly property alias dockAutohide: config.dockAutohide
@@ -937,6 +938,9 @@ Singleton {
         // Calendars the calendar card reads, by their iCalendar address:
         // `{ name, url }` each (`AgendaService`).
         property var calendarLinks: []
+        // An on-screen keyboard along the bottom edge, toggled by its key or
+        // `qs ipc call osk toggle`. It types through ydotool (and ydotoold).
+        property bool osk: false
 
         // Also show running applications that aren't pinned.
         property bool dockRunning: true
