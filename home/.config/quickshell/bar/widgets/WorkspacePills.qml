@@ -189,11 +189,13 @@ Rectangle {
             }
         }
 
-        // Hides itself unless a special workspace is open on this screen.
+        // Hides itself unless a special workspace is open on this screen. Not
+        // in a preview: that is a picture of the strip, and the screen it sits
+        // on says nothing about it.
         SpecialPill {
             Layout.leftMargin: 4
             Layout.alignment: Qt.AlignVCenter
-            screenName: root.screenName
+            screenName: root.preview ? "" : root.screenName
             slotHeight: root.slotHeight
         }
     }
