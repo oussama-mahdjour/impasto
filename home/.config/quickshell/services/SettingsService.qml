@@ -76,6 +76,7 @@ Singleton {
     readonly property alias islandSpectrum: config.islandSpectrum
     readonly property alias weatherUnits: config.weatherUnits
     readonly property alias statsDesign: config.statsDesign
+    readonly property alias dashboardHealth: config.dashboardHealth
     readonly property alias updatesCheckMinutes: config.updatesCheckMinutes
     readonly property alias weatherRefreshMinutes: config.weatherRefreshMinutes
     readonly property alias osk: config.osk
@@ -943,6 +944,10 @@ Singleton {
         // is the processor, memory and network cards; `dashboard` adds the
         // calendar, weather and a monitor with the machine's details.
         property string statsDesign: "classic"
+
+        // A Health card on the dashboard's System tab: failed units and this
+        // boot's journal errors.
+        property bool dashboardHealth: false
 
         // Minutes between two looks for package updates, and between two
         // readings of the weather; 0 is only when asked, from a button. The
