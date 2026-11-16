@@ -35,14 +35,14 @@ Rectangle {
     // The segment under the pointer.
     property Item hovered: null
 
-    // Asks for the next segment (1) or the previous (-1), wrapping round, for a
-    // page's Tab and Shift+Tab. It emits `selected` as a click would.
-    function step(direction: int): void {
+    // Picks the segment `by` places from the current one, wrapping around, as
+    // a click would: for a panel that binds Tab and Shift+Tab to its tabs.
+    function step(by: int): void {
         const count = root.options.length
         if (count === 0)
             return
-        const at = root.options.findIndex(option => option.id === root.current)
-        root.selected(root.options[(at + direction + count) % count].id)
+        const index = Math.max(0, root.options.findIndex(option => option.id === root.current))
+        root.selected(root.options[(index + by + count) % count].id)
     }
 
     implicitWidth: layout.implicitWidth + 6
