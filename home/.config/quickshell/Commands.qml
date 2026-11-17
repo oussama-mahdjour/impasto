@@ -262,7 +262,7 @@ Scope {
         // The island's own panels, then the ones the user registered.
         readonly property var names: ["launcher", "controls", "overview", "appearance", "palette",
             "stats", "session", "pet", "games", "notes", "board", "keys", "packages",
-            "machines", "agenda", "servers", "screentime", "camera", "capture", "player", "wifi", "bluetooth", "sound", "microphone", "brightness", "nightlight", "power", "record"].concat(UserPanels.names)
+            "machines", "agenda", "servers", "screentime", "camera", "capture", "player", "wifi", "bluetooth", "sound", "microphone", "brightness", "nightlight", "power", "record"].concat(CustomService.panelNames)
 
         // A second call with the panel already open closes it, as the keys do:
         // one key or command is both the way in and the way out.
