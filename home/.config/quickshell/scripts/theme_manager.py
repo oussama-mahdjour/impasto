@@ -4299,13 +4299,19 @@ def build_obsidian_css(colors, options, image):
     return "\n".join(lines)
 
 
-def read_json_object(path):
-    """A JSON object read from `path`: {} if absent, None if it cannot be read."""
+def read_json_object(path, empty_is_unreadable=False):
+    """A JSON object read from `path`: {} if absent, None if it cannot be read.
+
+    `empty_is_unreadable` for files that are never written empty, where an
+    empty one is a write caught halfway (Obsidian's own, or a crash).
+    """
     if not os.path.exists(path):
         return {}
     try:
         with open(path, encoding="utf-8") as handle:
             raw = handle.read()
+        if not raw.strip() and empty_is_unreadable:
+            raise ValueError("the file is empty")
         data = json.loads(raw) if raw.strip() else {}
     except (OSError, ValueError) as error:
         sys.stderr.write(f"Cannot read {path}, so it is left alone: {error}\n")
@@ -4320,8 +4326,10 @@ def write_text_atomically(path, text):
     """Write through a temporary file; True if the bytes changed.
 
     Unchanged bytes are not rewritten, so a watcher (Obsidian's, here) has
-    nothing to react to.
+    nothing to react to. A symlink is followed, so the file it points at is
+    written and the link stays.
     """
+    path = os.path.realpath(path)
     try:
         with open(path, encoding="utf-8") as handle:
             if handle.read() == text:
@@ -4394,34 +4402,46 @@ def install_obsidian_theme(vault, css, records):
     if vault in records:
         return
     appearance_file = os.path.join(config_dir, "appearance.json")
-    appearance = read_json_object(appearance_file)
+    appearance = read_json_object(appearance_file, empty_is_unreadable=True)
     if appearance is None:
         return
     previous = appearance.get("cssTheme")
     records[vault] = previous if isinstance(previous, str) and previous != OBSIDIAN_THEME_NAME else ""
-    write_obsidian_appearance(appearance_file, appearance, OBSIDIAN_THEME_NAME)
+    # Saved before the switch: a kill between the two must not lose the theme to put back.
+    save_obsidian_records(records)
+    try:
+        write_obsidian_appearance(appearance_file, appearance, OBSIDIAN_THEME_NAME)
+    except OSError:
+        records.pop(vault, None)
+        save_obsidian_records(records)
+        raise
 
 
 def release_obsidian_vault(vault, records):
     """Put a vault back as it was: the recorded theme, and no Impasto folder.
 
     A theme picked by hand since is left selected. A vault that cannot be
-    restored keeps its record, so the next push tries again.
+    restored keeps its record, so the next push tries again: one out of
+    reach (a drive not mounted), one whose settings cannot be read, one
+    whose folder would not go.
     """
     config_dir = os.path.join(vault, ".obsidian")
     if not os.path.isdir(config_dir):
-        records.pop(vault, None)
         return
     appearance_file = os.path.join(config_dir, "appearance.json")
-    appearance = read_json_object(appearance_file)
+    appearance = read_json_object(appearance_file, empty_is_unreadable=True)
     if appearance is None:
+        return
+    theme_dir = os.path.join(config_dir, "themes", OBSIDIAN_THEME_NAME)
+    if os.path.isdir(theme_dir) and not obsidian_theme_is_ours(theme_dir):
+        # Another theme of that name replaced ours: the user's to keep, selected or not.
+        records.pop(vault, None)
         return
     if appearance.get("cssTheme") == OBSIDIAN_THEME_NAME:
         write_obsidian_appearance(appearance_file, appearance, records.get(vault, ""))
-    theme_dir = os.path.join(config_dir, "themes", OBSIDIAN_THEME_NAME)
-    if os.path.isdir(theme_dir) and obsidian_theme_is_ours(theme_dir):
-        shutil.rmtree(theme_dir, ignore_errors=True)
-    records.pop(vault, None)
+    shutil.rmtree(theme_dir, ignore_errors=True)
+    if not os.path.exists(theme_dir):
+        records.pop(vault, None)
 
 
 def normalize_obsidian_options(raw):
@@ -4451,31 +4471,51 @@ def obsidian_options_from_settings():
     return normalize_obsidian_options(settings)
 
 
-def reconcile_obsidian(colors, options):
+def load_obsidian_records():
+    """{vault: theme to put back}; None when the file is there but unreadable."""
+    records = read_json_object(OBSIDIAN_RECORD_FILE, empty_is_unreadable=True)
+    if records is None:
+        return None
+    return {path: previous for path, previous in records.items() if isinstance(previous, str)}
+
+
+def save_obsidian_records(records):
+    write_text_atomically(OBSIDIAN_RECORD_FILE, json.dumps(records, indent=2))
+
+
+def reconcile_obsidian(colors, options=None):
     """Make every vault what the palette and the options say. The entry point.
 
     Target off: every vault is released. Otherwise the vaults in
     `skippedVaults` are released and the rest get the theme. Takes a lock, as
     a change of targets starts two writers at once, and the second would read
-    the first's theme as the vault's own. Silent without Obsidian; errors go
-    to stderr and nothing is raised.
+    the first's theme as the vault's own. `options` None: the ones last
+    saved, read under the lock so a slower writer cannot bring back older
+    ones. Without Obsidian nothing is written, but vaults themed before are
+    still released. Errors go to stderr and nothing is raised.
     """
-    if not shutil.which("obsidian"):
+    installed = bool(shutil.which("obsidian"))
+    if not installed and not os.path.exists(OBSIDIAN_RECORD_FILE):
         return
-    options = normalize_obsidian_options(options)
     try:
         ensure_state_dir()
         with open(OBSIDIAN_LOCK_FILE, "w", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            reconcile_obsidian_locked(colors, options)
+            reconcile_obsidian_locked(colors if isinstance(colors, dict) else {},
+                                      options, installed)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.stderr.write(f"Cannot write Obsidian's theme: {error}\n")
 
 
-def reconcile_obsidian_locked(colors, options):
-    records = read_json_object(OBSIDIAN_RECORD_FILE) or {}
-    records = {path: previous for path, previous in records.items()
-               if isinstance(previous, str)}
+def reconcile_obsidian_locked(colors, options, installed):
+    records = load_obsidian_records()
+    if records is None:
+        sys.stderr.write(f"No vault is touched: {OBSIDIAN_RECORD_FILE} holds the themes "
+                         "to put back and cannot be read. Repair or remove it.\n")
+        return
+    if options is None:
+        options = saved_obsidian_palette().get("options") or obsidian_options_from_settings()
+    options = normalize_obsidian_options(options)
     skipped = {os.path.realpath(path) for path in options["skippedVaults"]}
 
     wanted = target_enabled("obsidian")
@@ -4486,7 +4526,7 @@ def reconcile_obsidian_locked(colors, options):
             except OSError as error:
                 sys.stderr.write(f"Cannot restore Obsidian's theme in {vault}: {error}\n")
 
-    if wanted:
+    if wanted and installed:
         vaults = [vault["path"] for vault in obsidian_vaults() if vault["path"] not in skipped]
         image = obsidian_glass_image(get_current_wallpaper()) \
             if options["ground"] != "classic" else ""
@@ -4499,13 +4539,12 @@ def reconcile_obsidian_locked(colors, options):
         # For the wallpaper hook, which has neither.
         write_text_atomically(OBSIDIAN_PALETTE_FILE,
                               json.dumps({"colors": colors, "options": options}, indent=2))
-    write_text_atomically(OBSIDIAN_RECORD_FILE, json.dumps(records, indent=2))
+    save_obsidian_records(records)
 
 
 def write_obsidian_theme(colors):
     """The palette push's entry: the options last used, else the settings'."""
-    options = saved_obsidian_palette().get("options") or obsidian_options_from_settings()
-    reconcile_obsidian(colors, options)
+    reconcile_obsidian(colors)
 
 
 def refresh_obsidian(payload):
@@ -4516,12 +4555,11 @@ def refresh_obsidian(payload):
     then from the settings, then from the wallpaper. Runs even with the
     target off, which is how the vaults get released.
     """
-    saved = saved_obsidian_palette()
-    options = payload.get("options") or saved.get("options") or obsidian_options_from_settings()
-    colors = payload.get("colors") or saved.get("colors")
+    payload = payload if isinstance(payload, dict) else {}
+    colors = payload.get("colors") or saved_obsidian_palette().get("colors")
     if not colors and target_enabled("obsidian"):
         colors = extract_colors(get_current_wallpaper()) or {}
-    reconcile_obsidian(colors or {}, options)
+    reconcile_obsidian(colors or {}, payload.get("options") or None)
 
 
 def refresh_obsidian_for_wallpaper():
@@ -4538,8 +4576,9 @@ def refresh_obsidian_for_wallpaper():
             return
         if load_state().get("activeTheme") == "adaptive":
             return
-        reconcile_obsidian(saved.get("colors") or {}, saved.get("options"))
-    except (OSError, ValueError, AttributeError) as error:
+        reconcile_obsidian(saved.get("colors") or {})
+    # Any error: the wallpaper is already set and must not be reported as failed.
+    except Exception as error:  # noqa: BLE001
         sys.stderr.write(f"Cannot refresh Obsidian's theme: {error}\n")
 
 

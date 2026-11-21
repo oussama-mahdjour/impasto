@@ -455,6 +455,103 @@ class Release(ObsidianCase):
         self.assertTrue(os.path.isdir(self.theme_dir(vault)))
 
 
+class RecordSafety(ObsidianCase):
+    """The record is the only copy of the theme to put back: it must never be lost."""
+
+    themed = Release.themed
+
+    def write_records(self, text):
+        with open(theme_manager.OBSIDIAN_RECORD_FILE, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def test_an_unreadable_record_file_stops_every_write(self):
+        (vault,) = self.themed("vault")
+        for broken in ("{broken", ""):
+            self.write_records(broken)
+            self.reconcile(obsidianSkippedVaults=[vault])
+            self.assertEqual(self.read_text(theme_manager.OBSIDIAN_RECORD_FILE), broken)
+            self.assertEqual(self.appearance(vault), {"cssTheme": "Impasto"})
+            self.assertTrue(os.path.isdir(self.theme_dir(vault)))
+
+    def test_a_vault_out_of_reach_keeps_its_record(self):
+        (vault,) = self.themed("vault")
+        hidden = os.path.join(self.root, "hidden")
+        os.rename(os.path.join(vault, ".obsidian"), hidden)
+        self.set_targets(["kitty"])
+        self.reconcile()
+        self.assertEqual(self.records(), {vault: "Minimal"})
+        os.rename(hidden, os.path.join(vault, ".obsidian"))
+        self.reconcile()
+        self.assertEqual(self.appearance(vault), {"cssTheme": "Minimal"})
+        self.assertEqual(self.records(), {})
+
+    def test_the_record_is_saved_before_the_theme_is_switched(self):
+        vault = self.make_vault("vault", {"cssTheme": "Minimal"})
+        self.register(vault)
+        real_write = theme_manager.write_obsidian_appearance
+
+        def killed_after_switch(path, appearance, css_theme):
+            real_write(path, appearance, css_theme)
+            raise KeyboardInterrupt  # stands in for a kill, which no handler sees
+
+        with mock.patch.object(theme_manager, "write_obsidian_appearance", killed_after_switch):
+            with self.assertRaises(KeyboardInterrupt):
+                self.reconcile()
+        self.assertEqual(self.records(), {vault: "Minimal"})
+
+    def test_a_failed_switch_leaves_no_record(self):
+        vault = self.make_vault("vault", {"cssTheme": "Minimal"})
+        self.register(vault)
+        with mock.patch.object(theme_manager, "write_obsidian_appearance",
+                               side_effect=PermissionError("read-only")):
+            self.reconcile()
+        self.assertEqual(self.records(), {})
+        self.reconcile()
+        self.assertEqual(self.records(), {vault: "Minimal"})
+
+    def test_a_symlinked_appearance_file_is_written_through_the_link(self):
+        vault = self.make_vault("vault")
+        shared = os.path.join(self.root, "shared-appearance.json")
+        with open(shared, "w", encoding="utf-8") as handle:
+            json.dump({"cssTheme": "Minimal"}, handle)
+        link = os.path.join(vault, ".obsidian", "appearance.json")
+        os.symlink(shared, link)
+        self.register(vault)
+        self.reconcile()
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(self.appearance(vault), {"cssTheme": "Impasto"})
+
+    def test_someone_elses_impasto_theme_is_neither_deselected_nor_removed(self):
+        (vault,) = self.themed("vault")
+        with open(os.path.join(self.theme_dir(vault), "manifest.json"), "w") as handle:
+            json.dump({"name": "Impasto", "author": "someone"}, handle)
+        self.reconcile(obsidianSkippedVaults=[vault])
+        self.assertEqual(self.appearance(vault), {"cssTheme": "Impasto"})
+        self.assertTrue(os.path.isdir(self.theme_dir(vault)))
+        self.assertEqual(self.records(), {})
+
+    def test_release_works_after_obsidian_left_the_path(self):
+        (vault,) = self.themed("vault")
+        os.remove(os.path.join(self.bin, "obsidian"))
+        self.set_targets(["kitty"])
+        self.reconcile()
+        self.assertEqual(self.appearance(vault), {"cssTheme": "Minimal"})
+        self.assertFalse(os.path.exists(self.theme_dir(vault)))
+
+    def test_an_empty_appearance_file_is_left_alone(self):
+        vault = self.make_vault("vault", "")
+        self.register(vault)
+        self.reconcile()
+        self.assertEqual(self.read_text(vault, ".obsidian", "appearance.json"), "")
+        self.assertEqual(self.records(), {})
+
+    def test_a_palette_push_reads_the_options_saved_by_a_refresh_before_it(self):
+        (vault,) = self.themed("vault")
+        self.reconcile(obsidianSkippedVaults=[vault])
+        theme_manager.write_obsidian_theme(MOCHA)
+        self.assertFalse(os.path.exists(self.theme_dir(vault)))
+
+
 class Actions(ObsidianCase):
     def run_action(self, *arguments):
         with mock.patch.object(sys, "argv", ["theme_manager.py", *arguments]):
