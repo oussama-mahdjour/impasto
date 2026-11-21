@@ -17,9 +17,12 @@ import "../components"
 SettingRow {
     id: root
 
-    // The setting that holds it: surfaceStyle, dockGround, desktopGround or
-    // terminalGround.
+    // The setting that holds it: surfaceStyle, dockGround, desktopGround,
+    // terminalGround or obsidianGround.
     required property string key
+
+    // What glass is made of on this layer, as the reading says it.
+    property string glassReading: Tr.t("The terminal's glass, over a blur")
 
     // Empty, from a profile saved when the layer could follow the bar, is
     // drawn as the bar's, so it reads as the bar's.
@@ -29,7 +32,7 @@ SettingRow {
 
     label: Tr.t("Ground")
     reading: root.value === "liquid" ? Tr.t("Clear frosted glass, lit at the edge")
-        : root.value === "glass" ? Tr.t("The terminal's glass, over a blur")
+        : root.value === "glass" ? root.glassReading
         : Tr.t("Solid black")
 
     SegmentedControl {

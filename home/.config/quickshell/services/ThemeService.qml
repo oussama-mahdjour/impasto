@@ -150,6 +150,18 @@ QtObject {
         }
     }
 
+    // ── OBSIDIAN ────────────────────────────────────────────────────────────
+    //
+    // What the Obsidian theme is made of besides the palette. Compared as
+    // text, since a reload of the settings file announces each value again
+    // unchanged.
+    readonly property string obsidianInputs: JSON.stringify([
+        SettingsService.fontFamily, SettingsService.fontMono, SettingsService.obsidianGround,
+        SettingsService.windowShadow, SettingsService.obsidianSkippedVaults, SettingsService.themeTargets
+    ])
+
+    onObsidianInputsChanged: ObsidianService.refresh()
+
     // ── GREETING ────────────────────────────────────────────────────────────
     //
     // Which scene `fa` shows. The palette push redraws all of them

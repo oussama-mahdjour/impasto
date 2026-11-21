@@ -758,6 +758,16 @@ QtObject {
             "Flags": "Banderas",
             "No animated wallpapers yet. Videos in ~/.local/share/wallpapers/animated show up here.":
                 "Aún no hay fondos animados. Los vídeos que pongas en ~/.local/share/wallpapers/animated aparecen aquí.",
+            "Obsidian is the exception: turned off, its vaults get their own theme back and the Impasto one is removed, since a theme left behind would stay on an old wallpaper.":
+                "Obsidian es la excepción: apagado, sus bóvedas recuperan su tema y se quita el de Impasto, porque un tema olvidado se quedaría en un fondo viejo.",
+            "What the Impasto theme in Obsidian is made of.": "De qué está hecho el tema Impasto en Obsidian.",
+            "Classic is solid. Glass and Liquid draw the wallpaper, blurred, behind the panes: a picture of it, not a window into it, so it does not line up with the desktop.":
+                "Clásico es sólido. Cristal y Líquido dibujan el fondo, desenfocado, tras los paneles: una imagen suya, no una ventana a él, así que no coincide con el escritorio.",
+            "The wallpaper, blurred, behind the panes": "El fondo, desenfocado, tras los paneles",
+            "Vaults": "Bóvedas",
+            "The vaults that get the theme.": "Las bóvedas que reciben el tema.",
+            "Every vault Obsidian knows is themed once, and a theme you pick yourself afterwards is kept. Turn a vault off to give it its own theme back.":
+                "Cada bóveda que conoce Obsidian recibe el tema una vez, y un tema que elijas después se respeta. Apaga una bóveda para devolverle su tema.",
             "Apps": "Aplicaciones",
             "Open %1": "Abrir %1",
             "In the browser": "En el navegador",

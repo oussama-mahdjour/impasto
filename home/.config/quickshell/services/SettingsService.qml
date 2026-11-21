@@ -85,6 +85,8 @@ Singleton {
     readonly property alias systemLogo: config.systemLogo
     readonly property alias islandSpectrum: config.islandSpectrum
     readonly property alias themeTargets: config.themeTargets
+    readonly property alias obsidianGround: config.obsidianGround
+    readonly property alias obsidianSkippedVaults: config.obsidianSkippedVaults
     readonly property alias volumeMax: config.volumeMax
     readonly property alias trayHidden: config.trayHidden
     readonly property alias launcherBareMath: config.launcherBareMath
@@ -465,7 +467,7 @@ Singleton {
         "userName", "userAvatar", "language", "keyboard", "weatherPlace", "githubUser", "markets",
         "emojiTone",
         "doNotDisturb", "nightLight", "nightTemperature", "barHidden", "desktopHidden",
-        "gameMode", "powerTileProfile", "themeTargets", "brightnessBelowFloor",
+        "gameMode", "powerTileProfile", "themeTargets", "obsidianSkippedVaults", "brightnessBelowFloor",
         "cameraEnabled", "cameraEffect", "cameraReactions",
         "recorderAudio", "captureShape", "captureKind", "captureScreens"
     ]
@@ -1096,6 +1098,13 @@ Singleton {
         // A Health card on the dashboard's System tab: failed units and this
         // boot's journal errors.
         property bool dashboardHealth: false
+
+        // The Obsidian theme's ground, as `surfaceStyle`.
+        property string obsidianGround: "glass"
+
+        // Obsidian vaults left as they were, by their resolved path
+        // (`ObsidianService.vaults`). Paths belong to the machine.
+        property var obsidianSkippedVaults: []
 
         // "m" (°C, km/h) or "u" (°F, mph). Read again on the next reading.
         property string weatherUnits: "m"
