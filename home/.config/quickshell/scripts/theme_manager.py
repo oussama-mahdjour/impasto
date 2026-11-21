@@ -13,13 +13,15 @@
 
 Sets the wallpaper, extracts a palette from it, and writes that palette into
 the other themed programs: kitty, btop, cava, yazi, neovim, imv, GTK, Qt and
-KDE, the Papirus folder icons, Vesktop, Spotify, VSCodium and Zen. Generated
-files live in the XDG state directory unless a program only reads its theme
-from its own config directory.
+KDE, the Papirus folder icons, Vesktop, Spotify, VSCodium, Zen and Obsidian.
+Generated files live in the XDG state directory unless a program only reads
+its theme from its own config directory.
 """
 
+import base64
 import colorsys
 import configparser
+import fcntl
 import glob
 import hashlib
 import json
@@ -3922,6 +3924,625 @@ def write_zen_css(colors):
         sys.stderr.write(f"Cannot write Zen's chrome: {error}\n")
 
 
+# ── OBSIDIAN ────────────────────────────────────────────────────────────────
+#
+# Every vault Obsidian knows gets a theme of its own, `Impasto`, in the
+# vault's `.obsidian/themes` folder, and is switched to it once. A snippet
+# would only colour; a theme also owns the fonts, the radii and the glass.
+
+OBSIDIAN_CONFIG_FILE = os.path.join(XDG_CONFIG_HOME, "obsidian", "obsidian.json")
+OBSIDIAN_THEME_NAME = "Impasto"
+OBSIDIAN_THEME_VERSION = "1.0.0"
+OBSIDIAN_MIN_APP_VERSION = "1.0.0"
+
+# What the writer remembers, by vault: the theme it replaced (`obsidian-vaults`),
+# the last palette and options it was given, which the wallpaper hook reuses
+# (`obsidian-palette`), and the lock that keeps two writers apart.
+OBSIDIAN_RECORD_FILE = os.path.join(STATE_DIR, "obsidian-vaults.json")
+OBSIDIAN_PALETTE_FILE = os.path.join(STATE_DIR, "obsidian-palette.json")
+OBSIDIAN_LOCK_FILE = os.path.join(STATE_DIR, "obsidian.lock")
+
+# Blurred wallpapers, by wallpaper and size.
+OBSIDIAN_GLASS_DIR = os.path.join(XDG_CACHE_HOME, "impasto", "obsidian")
+
+# Obsidian has no real transparency on Linux, so the glass is a picture inside
+# the CSS. Small and heavily blurred: it is stretched over the window, and its
+# bytes are parsed again on every changed write.
+OBSIDIAN_GLASS_WIDTH = "640x"
+OBSIDIAN_GLASS_BLUR = "0x12"
+OBSIDIAN_GLASS_QUALITY = "72"
+
+# How much of the wallpaper each ground lets through, and the light caught at
+# the edge and falling from the top, as `Theme.qml` has them for the shell.
+OBSIDIAN_GROUNDS = {
+    "glass": {"alpha": 0.90, "edge": 0.12, "sheen": 0.10},
+    "liquid": {"alpha": 0.72, "edge": 0.72, "sheen": 0.20},
+}
+OBSIDIAN_DEFAULT_GROUND = "glass"
+OBSIDIAN_SHEEN_DEPTH = "48px"
+
+# The editor over the sidebars: a thin second veil, so the two read apart.
+OBSIDIAN_EDITOR_VEIL = 0.30
+
+# The deepest base colour: the ground pushed this far to black (to white on a
+# light palette, where Obsidian's base-00 is the lightest).
+OBSIDIAN_DEEP = 0.35
+
+# A lower floor for muted text than for normal text, so the two stay distinct
+# after lift().
+OBSIDIAN_MUTED_CONTRAST = 3.0
+
+# A first install can finish before Obsidian watches the new folder.
+OBSIDIAN_TOUCH_DELAY_S = 2
+
+# The fonts the shell starts with, for a settings file that has none.
+DEFAULT_SANS = "Inter, Cantarell, SF Pro Text, sans-serif"
+
+
+def obsidian_vaults():
+    """The vaults Obsidian has open or knows, as [{path, name}], paths resolved.
+
+    Read from Obsidian's own list. A missing or unreadable file, a vault whose
+    folder is gone and a second path to the same folder (a symlink) are left
+    out. Empty without Obsidian on PATH.
+    """
+    if not shutil.which("obsidian"):
+        return []
+    try:
+        with open(OBSIDIAN_CONFIG_FILE, encoding="utf-8") as handle:
+            entries = json.load(handle).get("vaults")
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not isinstance(entries, dict):
+        return []
+
+    vaults = []
+    seen = set()
+    for entry in entries.values():
+        path = entry.get("path") if isinstance(entry, dict) else None
+        if not isinstance(path, str) or not os.path.isdir(path):
+            continue
+        path = os.path.realpath(path)
+        if path not in seen:
+            seen.add(path)
+            vaults.append({"path": path, "name": os.path.basename(path) or path})
+    return vaults
+
+
+def obsidian_glass_image(still):
+    """The still as a blurred JPEG, base64, for the glass; "" if it cannot be made.
+
+    Made once per picture: the cache key is the file's path, mtime and size,
+    as the posters'.
+    """
+    try:
+        status = os.stat(still)
+    except OSError:
+        return ""
+    key = hashlib.sha1(f"{still}\0{status.st_mtime_ns}\0{status.st_size}".encode()).hexdigest()[:16]
+    cached = os.path.join(OBSIDIAN_GLASS_DIR, f"{key}.jpg")
+    if not os.path.isfile(cached):
+        magick = shutil.which("magick") or shutil.which("convert")
+        if not magick:
+            return ""
+        temporary = cached + ".impasto"
+        command = [magick, f"{still}[0]", "-resize", OBSIDIAN_GLASS_WIDTH, "-blur",
+                   OBSIDIAN_GLASS_BLUR, "-strip", "-quality", OBSIDIAN_GLASS_QUALITY,
+                   f"jpg:{temporary}"]
+        try:
+            os.makedirs(OBSIDIAN_GLASS_DIR, exist_ok=True)
+            result = subprocess.run(command, capture_output=True, timeout=30)
+            if result.returncode != 0 or not os.path.isfile(temporary):
+                sys.stderr.write(f"Cannot blur the wallpaper for Obsidian: "
+                                 f"{result.stderr.decode(errors='replace').strip()}\n")
+                return ""
+            os.replace(temporary, cached)
+        except (OSError, subprocess.SubprocessError) as error:
+            sys.stderr.write(f"Cannot blur the wallpaper for Obsidian: {error}\n")
+            return ""
+    try:
+        with open(cached, "rb") as handle:
+            return base64.b64encode(handle.read()).decode("ascii")
+    except OSError:
+        return ""
+
+
+def css_rgba(value, alpha):
+    red, green, blue = hex_to_rgb(value)
+    return f"rgba({red}, {green}, {blue}, {alpha:g})"
+
+
+def css_triplet(value):
+    return ", ".join(str(channel) for channel in hex_to_rgb(value))
+
+
+def build_obsidian_css(colors, options, image):
+    """The Impasto theme for Obsidian: palette, fonts, look and glass.
+
+    Pure. `options` is what `normalize_obsidian_options` returns; `image` is
+    the blurred wallpaper (base64 JPEG), and without it, or with the classic
+    ground, the theme is solid. The colour variables sit on both mode classes
+    so the palette decides, not Obsidian's light/dark switch. Obsidian's
+    stylesheet comes first, so same-specificity rules here win.
+    """
+    accent = colors.get("accent", "#0a84ff")
+    ground = gtk_ground(colors.get("background", "#1e1e1e"), accent)
+    surface = colors.get("surface", colors.get("background", "#1e1e1e"))
+    raised = gtk_ground(surface, accent)
+    hover = gtk_ground(colors.get("surfaceHover", surface), accent)
+    border = gtk_ground(colors.get("border", raised), accent)
+    light = luminance(*hex_to_rgb(ground)) > GTK_LIGHT_ABOVE
+    deep = mix(ground, "#ffffff" if light else "#000000", OBSIDIAN_DEEP)
+    on_accent = colors.get("accentText", "#ffffff")
+    hovered = colors.get("accentHover", accent)
+    grounds = (ground, raised, hover)
+
+    # Lifted against whichever of the grounds it sits worst on.
+    def readable(value, minimum=GTK_MIN_CONTRAST):
+        worst = min(grounds, key=lambda base: contrast_on_terminal(value, base))
+        return lift(value, minimum, worst)
+
+    text = readable(colors.get("text", "#ffffff"))
+    muted = readable(colors.get("textMuted", text), OBSIDIAN_MUTED_CONTRAST)
+    faint = mix(muted, ground, 0.35)
+    red = colors.get("red", "#ff453a")
+    green = colors.get("green", "#32d74b")
+    yellow = colors.get("yellow", "#ffd60a")
+    blue = colors.get("blue", accent)
+    orange = mix(red, yellow, 0.5)
+    cyan = mix(green, blue, 0.5)
+    purple = mix(blue, red, 0.5)
+    pink = mix(red, "#ffffff", 0.3)
+
+    # Obsidian's base ramp: 00 the extreme ground, 100 the text.
+    ramp = [("00", deep), ("05", ground), ("10", raised), ("20", hover), ("25", border),
+            ("30", mix(border, muted, 0.15)), ("35", mix(border, muted, 0.30)),
+            ("40", mix(border, muted, 0.50)), ("50", faint), ("60", muted),
+            ("70", mix(muted, text, 0.5)), ("100", text)]
+    swatches = [("red", red), ("orange", orange), ("yellow", yellow), ("green", green),
+                ("cyan", cyan), ("blue", blue), ("purple", purple), ("pink", pink)]
+
+    hue, lightness, sat = colorsys.rgb_to_hls(*(c / 255 for c in hex_to_rgb(accent)))
+    ground_name = options["ground"]
+    style = OBSIDIAN_GROUNDS.get(ground_name) if image else None
+    veil = css_rgba(ground, style["alpha"]) if style else ground
+    card = css_rgba(raised, style["alpha"]) if style else raised
+    # shortcut: the shell's liquid rim is lit from one corner and fades along
+    # the other two; inset shadows light two edges at the full strength and
+    # trace the other two. A conic-gradient mask on ::before would match it.
+    edge = ""
+    if style:
+        lit = f"rgba(255, 255, 255, {style['edge']:g})"
+        trace = f"rgba(255, 255, 255, {0.06 if ground_name == 'liquid' else style['edge']:g})"
+        edge = f"inset 1px 1px 0 {lit}, inset -1px -1px 0 {trace}"
+    shadow = "0 0 14px rgba(0, 0, 0, 0.5)" if options["windowShadow"] else ""
+    popover_shadow = ", ".join(part for part in (edge, shadow) if part) or "none"
+
+    lines = [
+        "/* Written by impasto (theme_manager.py) on every palette push.",
+        "   Edits here are lost; this theme is switched off in Settings → Appearance. */",
+        "",
+        ".theme-dark,",
+        ".theme-light {",
+        f"  color-scheme: {'light' if light else 'dark'};",
+    ]
+    variables = [(f"color-base-{name}", value) for name, value in ramp]
+    variables += [(f"color-{name}", value) for name, value in swatches]
+    variables += [(f"color-{name}-rgb", css_triplet(value)) for name, value in swatches]
+    variables += [
+        ("accent-h", f"{hue * 360:.1f}"), ("accent-s", f"{sat * 100:.1f}%"),
+        ("accent-l", f"{lightness * 100:.1f}%"),
+        ("color-accent", accent), ("color-accent-1", hovered), ("color-accent-2", hovered),
+        ("color-accent-hsl", f"{hue * 360:.1f}, {sat * 100:.1f}%, {lightness * 100:.1f}%"),
+        ("background-primary", raised), ("background-primary-alt", hover),
+        ("background-secondary", ground), ("background-secondary-alt", deep),
+        ("background-modifier-hover", hover), ("background-modifier-active-hover", border),
+        ("background-modifier-border", border), ("background-modifier-border-hover", border),
+        ("background-modifier-border-focus", accent),
+        ("background-modifier-form-field", ground),
+        ("background-modifier-cover", css_rgba(deep, 0.8)),
+        ("background-modifier-error", red), ("background-modifier-success", green),
+        ("background-modifier-message", hover),
+        ("text-normal", text), ("text-muted", muted), ("text-faint", faint),
+        ("text-on-accent", on_accent), ("text-accent", readable(accent)),
+        ("text-accent-hover", readable(hovered)),
+        ("text-error", readable(red)), ("text-success", readable(green)),
+        ("text-warning", readable(yellow)),
+        ("text-selection", css_rgba(accent, 0.30)),
+        ("interactive-normal", raised), ("interactive-hover", hover),
+        ("interactive-accent", accent), ("interactive-accent-hover", hovered),
+        ("titlebar-background", ground), ("titlebar-background-focused", ground),
+        ("ribbon-background", ground), ("ribbon-background-collapsed", ground),
+        ("tab-container-background", ground),
+        ("h1-color", readable(accent)), ("h2-color", readable(blue)),
+        ("h3-color", readable(green)),
+        ("link-color", readable(blue)), ("link-color-hover", readable(hovered)),
+        ("link-external-color", readable(blue)), ("link-unresolved-color", readable(red)),
+        ("code-background", deep), ("code-normal", muted), ("code-comment", faint),
+        ("code-keyword", readable(accent)), ("code-string", readable(green)),
+        ("code-function", readable(blue)), ("code-value", readable(orange)),
+        ("code-property", readable(cyan)), ("code-tag", readable(red)),
+        ("code-punctuation", muted), ("code-operator", muted),
+        ("tag-color", readable(accent)), ("tag-color-hover", readable(hovered)),
+        ("tag-background", css_rgba(accent, 0.14)),
+        ("tag-background-hover", css_rgba(accent, 0.22)),
+        ("tag-border-color", css_rgba(accent, 0.30)),
+        ("checkbox-color", accent), ("checkbox-color-hover", hovered),
+        ("checkbox-marker-color", on_accent), ("checkbox-border-color", muted),
+        ("modal-border-color", border), ("menu-border-color", border),
+        ("prompt-border-color", border), ("setting-items-border-color", border),
+        ("setting-items-background", raised),
+        ("modal-background", card), ("menu-background", card),
+        ("prompt-background", card), ("suggestion-background", card),
+        ("shadow-s", popover_shadow), ("shadow-l", popover_shadow),
+    ]
+    lines += [f"  --{name}: {value};" for name, value in variables]
+    lines += ["}", ""]
+
+    sans = re.sub(r'[;{}\\"<>\n]', "", options["fontFamily"])
+    mono = re.sub(r'[;{}\\"<>\n]', "", options["fontMono"])
+    lines += [
+        "body {",
+        f"  --font-interface-theme: {quoted_families(sans)};",
+        f"  --font-text-theme: {quoted_families(sans)};",
+        f"  --font-monospace-theme: {quoted_families(mono)};",
+        # The look: rounded cards, capsules for what is clicked or typed into.
+        "  --radius-s: 8px;",
+        "  --radius-m: 12px;",
+        "  --radius-l: 18px;",
+        "  --callout-radius: 12px;",
+        "  --modal-radius: 12px;",
+        "  --menu-radius: 12px;",
+        "  --setting-items-radius: 12px;",
+        "  --checkbox-radius: 6px;",
+        "  --tab-radius: 999px;",
+        "  --tab-radius-active: 999px;",
+        "  --button-radius: 999px;",
+        "  --tag-radius: 999px;",
+        "  --toggle-radius: 999px;",
+        "  --tag-border-width: 1px;",
+        "  --modal-border-width: 1px;",
+        "  --menu-border-width: 1px;",
+        "  --prompt-border-width: 1px;",
+        "  --callout-border-width: 1px;",
+        "  --setting-items-border-width: 1px;",
+        # The same pace everywhere: hover is the palette's hover, 140 ms.
+        "  --anim-duration-fast: 140ms;",
+        "  --anim-motion-smooth: cubic-bezier(0.33, 1, 0.68, 1);",
+        "}",
+        "",
+        ".search-input-container input[type='search'],",
+        ".prompt-input {",
+        "  border-radius: 999px;",
+        "}",
+        "",
+        # Focus is the accent on the border, with no glow around it.
+        "input:focus,",
+        "textarea:focus,",
+        "select:focus,",
+        ".dropdown:focus {",
+        f"  border-color: {accent} !important;",
+        "  box-shadow: none !important;",
+        "}",
+        "",
+        ".checkbox-container.is-enabled:after {",
+        f"  background-color: {on_accent};",
+        "}",
+    ]
+
+    if style:
+        sheen = (f"linear-gradient(rgba(255, 255, 255, {style['sheen']:g}), "
+                 f"rgba(255, 255, 255, 0) {OBSIDIAN_SHEEN_DEPTH})")
+        lines += [
+            "",
+            # Obsidian only clears these panes itself on macOS, where the
+            # window can be see-through. Here the wallpaper is the body's
+            # picture, the panes are one veil over it, and the text on them
+            # stays solid.
+            "body {",
+            f"  background-color: {ground};",
+            f"  background-image: url(\"data:image/jpeg;base64,{image}\");",
+            "  background-size: cover;",
+            "  background-position: center;",
+            "}",
+            "",
+            ".titlebar,",
+            ".app-container {",
+            f"  background-color: {veil} !important;",
+            "}",
+            "",
+            # The panes Obsidian's `.is-translucent` rules clear.
+            ".workspace-ribbon.mod-primary,",
+            ".workspace-tabs,",
+            ".workspace-split,",
+            ".sidebar-toggle-button,",
+            ".mod-primary-split .workspace-tab-header-container,",
+            ".mod-secondary-split .workspace-tab-header-container,",
+            ".mod-top .workspace-tab-header-container,",
+            ".workspace-tabs .workspace-leaf,",
+            ".workspace-sidedock-vault-profile,",
+            ".workspace-ribbon.mod-primary:before,",
+            # The ones it leaves painted, found in its stylesheet.
+            ".workspace-ribbon,",
+            ".workspace-tab-header-container,",
+            ".workspace-leaf-content.is-read-mode .markdown-preview-view {",
+            "  background-color: transparent !important;",
+            "}",
+            "",
+            ".workspace-split.mod-root .view-content {",
+            f"  background-color: {css_rgba(raised, OBSIDIAN_EDITOR_VEIL)} !important;",
+            "}",
+            "",
+            # Cards: light falling from the top, light caught at the edge.
+            ".modal,",
+            ".menu,",
+            ".prompt,",
+            ".suggestion-container,",
+            ".callout,",
+            ".setting-items {",
+            f"  background-image: {sheen};",
+            "}",
+            "",
+            ".modal,",
+            ".menu,",
+            ".prompt,",
+            ".suggestion-container {",
+            "  backdrop-filter: blur(16px);",
+            "}",
+            "",
+            ".callout,",
+            ".setting-items {",
+            f"  box-shadow: {edge};",
+            "}",
+        ]
+    lines.append("")
+    return "\n".join(lines)
+
+
+def read_json_object(path):
+    """A JSON object read from `path`: {} if absent, None if it cannot be read."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            raw = handle.read()
+        data = json.loads(raw) if raw.strip() else {}
+    except (OSError, ValueError) as error:
+        sys.stderr.write(f"Cannot read {path}, so it is left alone: {error}\n")
+        return None
+    if not isinstance(data, dict):
+        sys.stderr.write(f"{path} is not an object, so it is left alone\n")
+        return None
+    return data
+
+
+def write_text_atomically(path, text):
+    """Write through a temporary file; True if the bytes changed.
+
+    Unchanged bytes are not rewritten, so a watcher (Obsidian's, here) has
+    nothing to react to.
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            if handle.read() == text:
+                return False
+    except OSError:
+        pass
+    temporary = path + ".impasto"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(temporary, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.replace(temporary, path)
+    return True
+
+
+def write_obsidian_appearance(path, appearance, css_theme):
+    """Set `cssTheme` and nothing else, in Obsidian's own two-space JSON."""
+    write_text_atomically(path, json.dumps({**appearance, "cssTheme": css_theme},
+                                           indent=2, ensure_ascii=False))
+
+
+def obsidian_theme_is_ours(theme_dir):
+    """Whether the folder holds this writer's theme, not someone else's."""
+    manifest = read_json_object(os.path.join(theme_dir, "manifest.json"))
+    return bool(manifest) and manifest.get("name") == OBSIDIAN_THEME_NAME \
+        and manifest.get("author") == "impasto"
+
+
+def touch_later(path):
+    """Touch `path` a moment from now, detached, so Obsidian notices it.
+
+    Files written right after their folder was made can land before Obsidian
+    watches the folder, and then nothing repaints until the next change.
+    shortcut: a fixed wait, not a watcher; a slow disk would need a longer
+    one, and Obsidian exposing a reload would replace it.
+    """
+    try:
+        subprocess.Popen(["sh", "-c", 'sleep "$1"; touch "$2"', "sh",
+                          str(OBSIDIAN_TOUCH_DELAY_S), path],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as error:
+        sys.stderr.write(f"Cannot schedule the touch of {path}: {error}\n")
+
+
+def install_obsidian_theme(vault, css, records):
+    """Write the theme into one vault and, the first time, select it.
+
+    The previous `cssTheme` is recorded before it is replaced, so turning the
+    vault off can put it back. A vault already recorded is never switched
+    again: a theme chosen by hand afterwards stays chosen.
+    """
+    config_dir = os.path.join(vault, ".obsidian")
+    if not os.path.isdir(config_dir):
+        return
+    theme_dir = os.path.join(config_dir, "themes", OBSIDIAN_THEME_NAME)
+    css_file = os.path.join(theme_dir, "theme.css")
+    if os.path.isdir(theme_dir) and not obsidian_theme_is_ours(theme_dir):
+        sys.stderr.write(f"{theme_dir} is not impasto's, so {vault} is left alone\n")
+        return
+
+    manifest = json.dumps({"name": OBSIDIAN_THEME_NAME, "version": OBSIDIAN_THEME_VERSION,
+                           "minAppVersion": OBSIDIAN_MIN_APP_VERSION, "author": "impasto"},
+                          indent=2) + "\n"
+    first_install = not os.path.isfile(css_file)
+    write_text_atomically(os.path.join(theme_dir, "manifest.json"), manifest)
+    write_text_atomically(css_file, css)
+    if first_install:
+        touch_later(css_file)
+
+    if vault in records:
+        return
+    appearance_file = os.path.join(config_dir, "appearance.json")
+    appearance = read_json_object(appearance_file)
+    if appearance is None:
+        return
+    previous = appearance.get("cssTheme")
+    records[vault] = previous if isinstance(previous, str) and previous != OBSIDIAN_THEME_NAME else ""
+    write_obsidian_appearance(appearance_file, appearance, OBSIDIAN_THEME_NAME)
+
+
+def release_obsidian_vault(vault, records):
+    """Put a vault back as it was: the recorded theme, and no Impasto folder.
+
+    A theme picked by hand since is left selected. A vault that cannot be
+    restored keeps its record, so the next push tries again.
+    """
+    config_dir = os.path.join(vault, ".obsidian")
+    if not os.path.isdir(config_dir):
+        records.pop(vault, None)
+        return
+    appearance_file = os.path.join(config_dir, "appearance.json")
+    appearance = read_json_object(appearance_file)
+    if appearance is None:
+        return
+    if appearance.get("cssTheme") == OBSIDIAN_THEME_NAME:
+        write_obsidian_appearance(appearance_file, appearance, records.get(vault, ""))
+    theme_dir = os.path.join(config_dir, "themes", OBSIDIAN_THEME_NAME)
+    if os.path.isdir(theme_dir) and obsidian_theme_is_ours(theme_dir):
+        shutil.rmtree(theme_dir, ignore_errors=True)
+    records.pop(vault, None)
+
+
+def normalize_obsidian_options(raw):
+    """The options a theme is built from, with every missing one defaulted."""
+    raw = raw if isinstance(raw, dict) else {}
+    ground = raw.get("obsidianGround", raw.get("ground"))
+    skipped = raw.get("obsidianSkippedVaults", raw.get("skippedVaults"))
+    return {
+        "fontFamily": raw.get("fontFamily") or DEFAULT_SANS,
+        "fontMono": raw.get("fontMono") or DEFAULT_MONO,
+        "ground": ground if ground in ("classic", *OBSIDIAN_GROUNDS) else OBSIDIAN_DEFAULT_GROUND,
+        "windowShadow": bool(raw.get("windowShadow")),
+        "skippedVaults": [path for path in skipped if isinstance(path, str)]
+        if isinstance(skipped, list) else [],
+    }
+
+
+def saved_obsidian_palette():
+    """The {colors, options} the last write used, or {}."""
+    saved = read_json_object(OBSIDIAN_PALETTE_FILE)
+    return saved if isinstance(saved, dict) and saved else {}
+
+
+def obsidian_options_from_settings():
+    """The options as the shell's settings file has them, when none were given."""
+    settings = read_json_object(SHELL_SETTINGS_FILE) or {}
+    return normalize_obsidian_options(settings)
+
+
+def reconcile_obsidian(colors, options):
+    """Make every vault what the palette and the options say. The entry point.
+
+    Target off: every vault is released. Otherwise the vaults in
+    `skippedVaults` are released and the rest get the theme. Takes a lock, as
+    a change of targets starts two writers at once, and the second would read
+    the first's theme as the vault's own. Silent without Obsidian; errors go
+    to stderr and nothing is raised.
+    """
+    if not shutil.which("obsidian"):
+        return
+    options = normalize_obsidian_options(options)
+    try:
+        ensure_state_dir()
+        with open(OBSIDIAN_LOCK_FILE, "w", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            reconcile_obsidian_locked(colors, options)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.stderr.write(f"Cannot write Obsidian's theme: {error}\n")
+
+
+def reconcile_obsidian_locked(colors, options):
+    records = read_json_object(OBSIDIAN_RECORD_FILE) or {}
+    records = {path: previous for path, previous in records.items()
+               if isinstance(previous, str)}
+    skipped = {os.path.realpath(path) for path in options["skippedVaults"]}
+
+    wanted = target_enabled("obsidian")
+    for vault in list(records):
+        if not wanted or vault in skipped:
+            try:
+                release_obsidian_vault(vault, records)
+            except OSError as error:
+                sys.stderr.write(f"Cannot restore Obsidian's theme in {vault}: {error}\n")
+
+    if wanted:
+        vaults = [vault["path"] for vault in obsidian_vaults() if vault["path"] not in skipped]
+        image = obsidian_glass_image(get_current_wallpaper()) \
+            if options["ground"] != "classic" else ""
+        css = build_obsidian_css(colors, options, image)
+        for vault in vaults:
+            try:
+                install_obsidian_theme(vault, css, records)
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                sys.stderr.write(f"Cannot write Obsidian's theme in {vault}: {error}\n")
+        # For the wallpaper hook, which has neither.
+        write_text_atomically(OBSIDIAN_PALETTE_FILE,
+                              json.dumps({"colors": colors, "options": options}, indent=2))
+    write_text_atomically(OBSIDIAN_RECORD_FILE, json.dumps(records, indent=2))
+
+
+def write_obsidian_theme(colors):
+    """The palette push's entry: the options last used, else the settings'."""
+    options = saved_obsidian_palette().get("options") or obsidian_options_from_settings()
+    reconcile_obsidian(colors, options)
+
+
+def refresh_obsidian(payload):
+    """`refresh-obsidian`: a push that is not a change of palette.
+
+    `payload` is {colors?, options?} from the shell, which has them before
+    the settings file does. Whatever it leaves out comes from the last write,
+    then from the settings, then from the wallpaper. Runs even with the
+    target off, which is how the vaults get released.
+    """
+    saved = saved_obsidian_palette()
+    options = payload.get("options") or saved.get("options") or obsidian_options_from_settings()
+    colors = payload.get("colors") or saved.get("colors")
+    if not colors and target_enabled("obsidian"):
+        colors = extract_colors(get_current_wallpaper()) or {}
+    reconcile_obsidian(colors or {}, options)
+
+
+def refresh_obsidian_for_wallpaper():
+    """A new wallpaper on a fixed palette: the glass is the only thing that moved.
+
+    Skipped with the adaptive palette, whose push follows at once, and with
+    no glass to redraw.
+    """
+    try:
+        saved = saved_obsidian_palette()
+        if not saved or not target_enabled("obsidian"):
+            return
+        if normalize_obsidian_options(saved.get("options"))["ground"] == "classic":
+            return
+        if load_state().get("activeTheme") == "adaptive":
+            return
+        reconcile_obsidian(saved.get("colors") or {}, saved.get("options"))
+    except (OSError, ValueError, AttributeError) as error:
+        sys.stderr.write(f"Cannot refresh Obsidian's theme: {error}\n")
+
+
 def push_terminal_font(family):
     """Write the font fragment and make running kitty instances reload config.
 
@@ -4100,6 +4721,7 @@ def set_wallpaper(chosen, transition="wipe"):
     save_state(state)
     link_current_wallpaper(image_path)
     extract_colors(image_path)
+    refresh_obsidian_for_wallpaper()
     return True
 
 
@@ -4179,6 +4801,7 @@ PALETTE_WRITERS = (
     ("vscodium", write_vscodium_theme),
     ("vscodium", lambda colors: update_vscodium_settings(vscodium_palette_settings(colors))),
     ("zen", write_zen_css),
+    ("obsidian", write_obsidian_theme),
     ("spotify", lambda colors: refresh_spotify()),
 )
 
@@ -4194,7 +4817,8 @@ def main():
                "set-wallpaper <path> [transition] | "
                "restore | extract-colors [path] | set-theme <id> | "
                "push-terminal-palette <json> | push-terminal-font <family> | "
-               "apply-vscodium [json] | apply-nautilus | apply-vesktop")
+               "apply-vscodium [json] | apply-nautilus | apply-vesktop | "
+               "refresh-obsidian [json] | list-obsidian-vaults")
     if len(sys.argv) < 2:
         sys.stderr.write(f"Usage: theme_manager.py {actions}\n")
         sys.exit(1)
@@ -4236,6 +4860,16 @@ def main():
         colors = json.loads(argument) if argument else (
             extract_colors(get_current_wallpaper()) or {})
         sys.exit(0 if write_vscodium_settings(colors) else 1)
+    elif action == "refresh-obsidian":
+        # Not gated on the target: turning it off is a refresh that releases.
+        try:
+            payload = json.loads(argument) if argument else {}
+        except ValueError as error:
+            sys.stderr.write(f"refresh-obsidian: not JSON: {error}\n")
+            sys.exit(1)
+        refresh_obsidian(payload if isinstance(payload, dict) else {})
+    elif action == "list-obsidian-vaults":
+        print(json.dumps(obsidian_vaults()))
     elif action == "apply-nautilus":
         sys.exit(0 if not target_enabled("nautilus") or apply_nautilus() else 1)
     elif action == "apply-vesktop":
