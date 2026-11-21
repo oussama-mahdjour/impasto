@@ -92,8 +92,8 @@ monitor over DDC/CI.
 
 **The palette comes out of the painting.** Pick a wallpaper and its colours
 reach everything at once: the island and the widgets, the terminal, neovim,
-VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Zen
-and Spotify. Thirty-three paintings come with it, and a video can be the wallpaper
+VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Obsidian,
+Zen and Spotify. Thirty-three paintings come with it, and a video can be the wallpaper
 too.
 
 **Any module can live on the wallpaper**, on a grid, in four shapes, drawn in
@@ -321,8 +321,8 @@ Settings → Keys instead.
 <br>
 
 Every palette change writes a theme for kitty, btop, cava, yazi, Neovim, imv,
-GTK, Qt and KDE, Vesktop, Spotify, VSCodium, Zen, Nautilus, the terminal
-greeting and tmux. Settings → Appearance switches each one off; with none
+GTK, Qt and KDE, Vesktop, Obsidian, Spotify, VSCodium, Zen, Nautilus, the
+terminal greeting and tmux. Settings → Appearance switches each one off; with none
 switched, all are written.
 
 tmux is not installed by `setup` and its config is never touched. The colours
@@ -336,6 +336,25 @@ source-file -q ~/.local/state/quickshell/tmux-theme.conf
 The `-q` keeps tmux quiet until the first palette change has written the file.
 Put the line after any colours of your own that it should override. Only the
 default tmux server is reloaded, not one started with `-L` or `-S`.
+
+Obsidian is optional and `setup` does not install it; when `obsidian` is on
+your `PATH`, every palette change writes an *Impasto* theme into each vault
+Obsidian knows (`.obsidian/themes/Impasto`) and selects it the first time a
+vault is seen. The theme carries the palette, the shell's fonts and the shell's
+look: rounded cards, capsule tabs and buttons, accent controls. A theme you
+pick by hand afterwards is never switched back.
+
+Settings → Appearance lists the vaults, so one can be left out, and turning
+Obsidian off there gives every vault its own theme back and removes the
+Impasto one. Both work on the vault's own `appearance.json`, changing only
+`cssTheme`.
+
+The ground is classic, glass or liquid. Obsidian has no see-through window on
+Linux, so glass and liquid draw a blurred picture of the current wallpaper
+behind semi-opaque panes: a picture of the wallpaper, not a window into it. It
+does not line up with the desktop and does not show the windows behind. It
+follows the wallpaper when the wallpaper changes. Flatpak Obsidian is not
+handled.
 
 </details>
 
