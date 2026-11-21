@@ -92,8 +92,8 @@ monitor over DDC/CI.
 
 **The palette comes out of the painting.** Pick a wallpaper and its colours
 reach everything at once: the island and the widgets, the terminal, neovim,
-VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Zen
-and Spotify. Thirty-three paintings come with it, and a video can be the wallpaper
+VSCodium, the GTK and Qt windows, Nautilus down to its folders, Vesktop, Obsidian,
+Zen and Spotify. Thirty-three paintings come with it, and a video can be the wallpaper
 too.
 
 **Any module can live on the wallpaper**, on a grid, in four shapes, drawn in
@@ -224,6 +224,31 @@ Settings → Keys instead.
 | 🎨 | Boot splash | [Plymouth](https://gitlab.freedesktop.org/plymouth/plymouth) |
 | 👤 | Face unlock | [howdy-next](https://codeberg.org/nathawat/howdy-next) |
 | 📷 | Camera effects | [MediaPipe](https://ai.google.dev/edge/mediapipe) · [v4l2loopback](https://github.com/umlaeute/v4l2loopback) |
+
+</details>
+
+<details>
+<summary><b>Obsidian</b></summary>
+<br>
+
+Obsidian is optional and `setup` does not install it; when `obsidian` is on
+your `PATH`, every palette change writes an *Impasto* theme into each vault
+Obsidian knows (`.obsidian/themes/Impasto`) and selects it the first time a
+vault is seen. The theme carries the palette, the shell's fonts and the shell's
+look: rounded cards, capsule tabs and buttons, accent controls. A theme you
+pick by hand afterwards is never switched back.
+
+Settings → Appearance lists the vaults, so one can be left out, and turning
+Obsidian off there gives every vault its own theme back and removes the
+Impasto one. Both work on the vault's own `appearance.json`, changing only
+`cssTheme`.
+
+The ground is classic, glass or liquid. Obsidian has no see-through window on
+Linux, so glass and liquid draw a blurred picture of the current wallpaper
+behind semi-opaque panes: a picture of the wallpaper, not a window into it. It
+does not line up with the desktop and does not show the windows behind. It
+follows the wallpaper when the wallpaper changes. Flatpak Obsidian is not
+handled.
 
 </details>
 
