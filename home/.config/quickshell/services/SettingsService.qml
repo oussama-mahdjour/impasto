@@ -66,6 +66,8 @@ Singleton {
     readonly property alias dockOpacity: config.dockOpacity
     readonly property alias dockGround: config.dockGround
     readonly property alias terminalGround: config.terminalGround
+    readonly property alias obsidianGround: config.obsidianGround
+    readonly property alias obsidianSkippedVaults: config.obsidianSkippedVaults
     readonly property alias superTapLauncher: config.superTapLauncher
     readonly property alias workspaceNumbersOnSuper: config.workspaceNumbersOnSuper
     readonly property alias volumeMax: config.volumeMax
@@ -376,7 +378,8 @@ Singleton {
         "userName", "userAvatar", "language", "keyboard", "weatherPlace", "githubUser", "markets",
         "emojiTone",
         "doNotDisturb", "nightLight", "nightTemperature", "barHidden", "desktopHidden",
-        "gameMode", "powerTileProfile", "brightnessBelowFloor", "themeTargets", "calendarLinks",
+        "gameMode", "powerTileProfile", "brightnessBelowFloor", "themeTargets", "obsidianSkippedVaults",
+        "calendarLinks",
         "cameraEnabled", "cameraEffect", "cameraReactions", "wallpaperFavourites",
         "recorderAudio", "captureShape", "captureKind"
     ]
@@ -904,6 +907,9 @@ Singleton {
         // kitty's ground, as `surfaceStyle`.
         property string terminalGround: "glass"
 
+        // The Obsidian theme's ground, as `surfaceStyle`.
+        property string obsidianGround: "glass"
+
         // A tap of Super alone opens the launcher.
         property bool superTapLauncher: false
         // The workspace strip shows plain numbers while Super is held.
@@ -924,6 +930,10 @@ Singleton {
         // The applications the palette is written to, by the names in
         // `theme_manager.py` (`PALETTE_WRITERS`). Null is all of them.
         property var themeTargets: null
+
+        // Obsidian vaults left as they were, by their resolved path
+        // (`ObsidianService.vaults`). Paths belong to the machine.
+        property var obsidianSkippedVaults: []
 
         // Calendars the calendar card reads, by their iCalendar address:
         // `{ name, url }` each (`AgendaService`).

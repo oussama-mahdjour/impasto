@@ -24,7 +24,10 @@ SettingsSection {
 
     signal panelRequested(string panel)
 
-    Component.onCompleted: FontService.load()
+    Component.onCompleted: {
+        FontService.load()
+        ObsidianService.load()
+    }
 
     // The names `theme_manager.py` takes in `themeTargets`.
     readonly property var themeApplications: [
@@ -34,7 +37,8 @@ SettingsSection {
         { id: "imv", label: "imv" }, { id: "gtk", label: "GTK" },
         { id: "qt", label: Tr.t("Qt and KDE") }, { id: "vesktop", label: "Vesktop" },
         { id: "spotify", label: "Spotify" }, { id: "vscodium", label: "VSCodium" },
-        { id: "zen", label: "Zen" }, { id: "nautilus", label: "Nautilus" }
+        { id: "zen", label: "Zen" }, { id: "nautilus", label: "Nautilus" },
+        { id: "obsidian", label: "Obsidian" }
     ]
 
     function themeTargetOn(id: string): bool {
@@ -115,6 +119,7 @@ SettingsSection {
             title: Tr.t("Applications")
             note: Tr.t("The programs the palette is written to.")
             hint: Tr.t("Each program on this list gets a theme file in its own config folder when the palette changes. Turn one off to leave its files alone.")
+                + " " + Tr.t("Obsidian is the exception: turned off, its vaults get their own theme back and the Impasto one is removed, since a theme left behind would stay on an old wallpaper.")
 
             Repeater {
                 model: root.themeApplications
@@ -129,6 +134,61 @@ SettingsSection {
                     ToggleSwitch {
                         checked: root.themeTargetOn(applicationRow.modelData.id)
                         onToggled: checked => root.setThemeTarget(applicationRow.modelData.id, checked)
+                    }
+                }
+            }
+        }
+    }
+
+    // ── OBSIDIAN ────────────────────────────────────────────────────────────
+    //
+    // The vaults come from Obsidian's own list. Obsidian is drawn in a window
+    // with no real transparency, so its glass is a blurred picture of the
+    // wallpaper, not a view through to it.
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        spacing: root.spacing
+        visible: root.tab === "wallpaper" && root.themeTargetOn("obsidian")
+
+        SettingGroup {
+            title: Tr.t("Obsidian")
+            note: Tr.t("What the Impasto theme in Obsidian is made of.")
+            hint: Tr.t("Classic is solid. Glass and Liquid draw the wallpaper, blurred, behind the panes: a picture of it, not a window into it, so it does not line up with the desktop.")
+
+            GroundRow {
+                key: "obsidianGround"
+                glassReading: Tr.t("The wallpaper, blurred, behind the panes")
+            }
+        }
+
+        SettingGroup {
+            visible: ObsidianService.vaults.length > 0
+            title: Tr.t("Vaults")
+            note: Tr.t("The vaults that get the theme.")
+            hint: Tr.t("Every vault Obsidian knows is themed once, and a theme you pick yourself afterwards is kept. Turn a vault off to give it its own theme back.")
+
+            Repeater {
+                model: ObsidianService.vaults
+
+                SettingRow {
+                    id: vaultRow
+
+                    required property var modelData
+                    readonly property bool themed: Array.from(SettingsService.obsidianSkippedVaults ?? [])
+                        .indexOf(vaultRow.modelData.path) < 0
+
+                    label: vaultRow.modelData.name
+                    reading: vaultRow.modelData.path
+
+                    ToggleSwitch {
+                        checked: vaultRow.themed
+                        onToggled: checked => {
+                            const rest = Array.from(SettingsService.obsidianSkippedVaults ?? [])
+                                .filter(path => path !== vaultRow.modelData.path)
+                            SettingsService.set("obsidianSkippedVaults",
+                                checked ? rest : rest.concat([vaultRow.modelData.path]))
+                        }
                     }
                 }
             }
