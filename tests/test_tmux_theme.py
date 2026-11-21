@@ -165,7 +165,8 @@ class WriteTmuxTheme(unittest.TestCase):
         self.run_writer()
         self.assertEqual(os.path.dirname(theme_manager.TMUX_THEME_FILE),
                          os.path.dirname(theme_manager.TERMINAL_PALETTE_FILE))
-        self.assertTrue(theme_manager.TMUX_THEME_FILE.startswith(SCRATCH))
+        # Under whichever scratch tree imported the module first: paths are fixed at import.
+        self.assertTrue(theme_manager.TMUX_THEME_FILE.startswith(tempfile.gettempdir()))
         with open(theme_manager.TMUX_THEME_FILE, encoding="utf-8") as handle:
             self.assertEqual(handle.read(), theme_manager.build_tmux_theme(MOCHA))
         # The temporary the rename came from is gone.

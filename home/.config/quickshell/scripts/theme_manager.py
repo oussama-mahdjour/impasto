@@ -3380,11 +3380,15 @@ def target_enabled(target):
 
     `themeTargets` in the shell's settings lists the applications to write;
     without it, or when it is not a list, every one is written as before.
-    Re-read on each call: a push is rare and the setting changes live.
+    Re-read on each call: a push is rare and the setting changes live. The
+    shell hands the list over in the environment, ahead of the file's write.
     """
     try:
-        with open(SHELL_SETTINGS_FILE, encoding="utf-8") as handle:
-            targets = json.load(handle).get("themeTargets")
+        if os.environ.get("IMPASTO_THEME_TARGETS"):
+            targets = json.loads(os.environ["IMPASTO_THEME_TARGETS"])
+        else:
+            with open(SHELL_SETTINGS_FILE, encoding="utf-8") as handle:
+                targets = json.load(handle).get("themeTargets")
     except (OSError, ValueError):
         targets = None
     return not isinstance(targets, list) or target in targets
