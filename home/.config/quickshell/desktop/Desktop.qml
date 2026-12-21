@@ -246,16 +246,17 @@ PanelWindow {
         }
 
         // The spectra, under the widgets. Each runs past the board to the
-        // screen's own edge.
+        // screen's own edge. None is built while the desktop is hidden: an
+        // invisible item that still animates or changes keeps the window
+        // drawing frames, and the compositor redrawing the screen under them.
         Repeater {
             model: ScriptModel {
-                values: DesktopService.spectrumKeysOn(root.screenName)
+                values: DesktopService.hidden ? [] : DesktopService.spectrumKeysOn(root.screenName)
             }
 
             EdgeSpectrum {
                 board: surface
                 screenName: root.screenName
-                visible: !DesktopService.hidden
             }
         }
 
@@ -273,11 +274,11 @@ PanelWindow {
             y: -DesktopService.zenBand
             width: surface.width + DesktopService.insets.left + DesktopService.insets.right
             height: surface.height + DesktopService.insets.bottom + DesktopService.zenBand
-            visible: !DesktopService.hidden
 
+            // Built only while the desktop shows, as the spectra are.
             Repeater {
                 model: ScriptModel {
-                    values: DesktopService.keysOn(root.screenName)
+                    values: DesktopService.hidden ? [] : DesktopService.keysOn(root.screenName)
                 }
 
                 Widget {
