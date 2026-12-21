@@ -128,7 +128,7 @@ QtObject {
         stdout: StdioCollector {
             onStreamFinished: {
                 const list = root.parseJson(text)
-                if (Array.isArray(list))
+                if (Array.isArray(list) && JSON.stringify(list) !== JSON.stringify(root.wallpapers))
                     root.wallpapers = list
             }
         }
@@ -141,7 +141,7 @@ QtObject {
         stdout: StdioCollector {
             onStreamFinished: {
                 const list = root.parseJson(text)
-                if (Array.isArray(list))
+                if (Array.isArray(list) && JSON.stringify(list) !== JSON.stringify(root.animated))
                     root.animated = list
             }
         }
@@ -243,6 +243,8 @@ QtObject {
         }
     }
 
+    // A listing that found nothing new changes nothing: a new array would
+    // rebuild the picker and move it back to what is applied.
     function scan(): void {
         root.scanning = true
         root.scanProcess.running = true

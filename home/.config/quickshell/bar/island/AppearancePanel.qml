@@ -42,6 +42,8 @@ FocusScope {
     property string page: "wallpaper"
     property string shown: root.page
     onPageChanged: root.shown = root.page
+    // The palettes have no search: one left open there would take the keys.
+    onShownChanged: if (root.shown === "palette") search.text = ""
 
     readonly property var pages: ["favourites", "wallpaper", "palette"]
     readonly property int shownIndex: root.pages.indexOf(root.shown)
@@ -60,10 +62,10 @@ FocusScope {
 
     // The folder the wallpapers strip is in, "" at the top. Until the person
     // moves, it opens in the folder of what is applied.
-    property string folder: ""
+    property string folder: WallpaperService.folderOfChosen(WallpaperService.collection)
     property bool browsed: false
     // What is typed, which narrows the strip to the names that match it,
-    // best first, from every folder at once.
+    // best first, from every folder at once; a folder's name finds what is in it.
     property string query: ""
     readonly property bool searching: root.query.trim() !== ""
     // The search shows in the footer while something is typed.
@@ -166,9 +168,21 @@ FocusScope {
         return score * 100 - haystack.indexOf(needle[0] ?? "")
     }
 
+    // What is typed as it stands ranks first, in the name and then in the
+    // folder; letters scattered over the name come last.
+    function score(entry: var): int {
+        const needle = root.query.trim().toLowerCase()
+        const inName = String(entry.name ?? "").toLowerCase().indexOf(needle)
+        if (inName >= 0)
+            return 2000000 - inName
+        if (String(entry.folder ?? "").toLowerCase().includes(needle))
+            return 1000000
+        return root.fuzzyScore(String(entry.name ?? ""), root.query)
+    }
+
     function matching(entries: var): var {
         return entries
-            .map(entry => ({ entry: entry, score: root.fuzzyScore(String(entry.name ?? ""), root.query) }))
+            .map(entry => ({ entry: entry, score: root.score(entry) }))
             .filter(scored => scored.score >= 0)
             .sort((first, second) => second.score - first.score)
             .map(scored => scored.entry)
@@ -450,8 +464,12 @@ FocusScope {
                     onTextChanged: {
                         root.query = search.text
                         // Emptied by Backspace: the keys are the strip's again.
-                        if (search.text === "")
+                        // A scope hands the focus to its focused child, so
+                        // the field, hidden by now, has to give it up first.
+                        if (search.text === "") {
+                            search.focus = false
                             root.forceActiveFocus()
+                        }
                     }
                     Keys.onLeftPressed: root.strip.step(-1)
                     Keys.onRightPressed: root.strip.step(1)
@@ -467,10 +485,7 @@ FocusScope {
                     }
                     // The first Escape clears the search, the next is the
                     // island's.
-                    Keys.onEscapePressed: {
-                        search.text = ""
-                        root.forceActiveFocus()
-                    }
+                    Keys.onEscapePressed: search.text = ""
                 }
 
                 Text {
