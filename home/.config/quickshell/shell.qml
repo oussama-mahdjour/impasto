@@ -653,6 +653,20 @@ ShellRoot {
         onPressed: root.island?.toggle("wifi")
     }
 
+    // The application grid; the island's launcher when there is no drawer.
+    GlobalShortcut {
+        name: "apps"
+        description: "Open the application grid"
+        onPressed: {
+            if (SettingsService.launcherDesign === "island") {
+                root.island?.toggle("launcher")
+                return
+            }
+            root.island?.close()
+            DrawerService.openLauncher("apps", "")
+        }
+    }
+
     // Closes the notification on the island, telling its application.
     GlobalShortcut {
         name: "dismissNotification"
