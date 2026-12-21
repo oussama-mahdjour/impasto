@@ -25,6 +25,8 @@ Item {
 
     property int current: 0
     readonly property int count: repeater.count
+    // A list that got shorter keeps a tile in the middle.
+    onCountChanged: if (root.count > 0 && root.current >= root.count) root.goTo(root.count - 1)
 
     property int tileWidth: 160
     property int tileHeight: 100
