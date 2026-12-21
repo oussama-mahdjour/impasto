@@ -161,7 +161,10 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.catalog = JSON.parse(text)
+                    // Without quickget the script answers with an error object.
+                    const list = JSON.parse(text)
+                    if (Array.isArray(list))
+                        root.catalog = list
                 } catch (error) {
                     console.warn("Cannot read the catalogue:", error)
                 }
