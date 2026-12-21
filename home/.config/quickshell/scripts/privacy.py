@@ -70,7 +70,7 @@ def report(devices, last):
 
 
 def die_with_parent():
-    """Take inotifywait down with this script when the shell stops it."""
+    """Take a process down with its parent: this script, and inotifywait with it."""
     libc = ctypes.CDLL(None, use_errno=True)
     libc.prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
 
@@ -89,6 +89,7 @@ def read_burst(stream):
 
 
 def main():
+    die_with_parent()
     devices = set(glob.glob(DEVICES))
     last = report(devices, None)
     if not devices:
