@@ -53,7 +53,7 @@ Item {
         opacity: root.held ? 0.4 : 1
     }
 
-    // Gone while it is away (`spectrumAwayOn`), and deaf with it.
+    // Gone while it is away (`spectrumAwayOn`) or the desktop is hidden, and deaf with it.
     SpectrumBars {
         anchors.fill: parent
         edge: root.edge
@@ -65,7 +65,7 @@ Item {
         gap: root.looks.gap
         lowsAt: root.looks.lows
         peaks: root.looks.peaks
-        listening: root.editing || !DesktopService.spectrumAwayOn(root.screenName)
+        listening: root.editing || (!DesktopService.hidden && !DesktopService.spectrumAwayOn(root.screenName))
         visible: listening
         opacity: root.looks.opacity / 100 * (root.held ? 0.4 : 1)
     }
