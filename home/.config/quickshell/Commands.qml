@@ -267,7 +267,8 @@ Scope {
         // A second call with the panel already open closes it, as the keys do:
         // one key or command is both the way in and the way out.
         function open(name: string): string {
-            if (names.indexOf(name) < 0)
+            // "dashboard:weather" is the dashboard on that tab.
+            if (names.indexOf(name) < 0 && !name.startsWith("dashboard:"))
                 return root.fail(`not a panel: "${name}" (${names.join(", ")})`)
             root.island?.toggle(name)
             return root.ok({ panel: name })
